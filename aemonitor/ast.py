@@ -1,9 +1,13 @@
 import logging
 import re
-from applescript_decompiler.ast import (
+from dataclasses import dataclass
+
+from applescript_tools.ast import (
+    AppleScriptPrinter,
     BinaryOp,
     BinaryOpKind,
     CommandCall,
+    Expression,
     Keyword,
     ListLiteral,
     NumberLiteral,
@@ -14,6 +18,25 @@ from applescript_decompiler.ast import (
 )
 
 from aemonitor.objc import default_namer, optr_to_ptr
+
+
+@dataclass
+class ObjectRef(Expression):
+    """An AppleScriptObjC object, shown as `«object 0x…»` like bridge-call rows.
+
+    A Keyword won't do: applescript-tools prints a term with non-ASCII characters
+    as a raw `«constant 0x…»` code. The printer dispatches on `visit_<ClassName>`,
+    so registering one for this class is how it learns to print it.
+    """
+
+    ptr: str
+
+
+def _visit_object_ref(printer, node: ObjectRef, indent: int = 0) -> str:
+    return default_namer(node.ptr)
+
+
+AppleScriptPrinter.visit_ObjectRef = _visit_object_ref
 
 
 def get_command_name(event):
@@ -31,7 +54,7 @@ def get_target(event):
 
 def _object_ref(raw):
     # optr(8/$...) is a little-endian pointer to an AppleScriptObjC object
-    return Keyword(default_namer(optr_to_ptr(raw)))
+    return ObjectRef(optr_to_ptr(raw))
 
 
 # Bare tokens with a fixed AppleScript meaning

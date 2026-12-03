@@ -14,8 +14,9 @@ with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
 a = Analysis(
     [os.path.join(SPECPATH, "__main__.py")],
     pathex=[ROOT],
-    # The decompiler's terminology tables are package data, not imports
-    datas=collect_data_files("applescript_decompiler"),
+    # The decompiler's terminology tables are package data, not imports. They live in
+    # applescript_tools; `applescript_decompiler` is only an alias package with none.
+    datas=collect_data_files("applescript_tools"),
     excludes=["pytest", "tkinter"],
 )
 pyz = PYZ(a.pure)

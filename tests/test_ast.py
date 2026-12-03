@@ -102,7 +102,7 @@ class TestDeriveAst:
         result = _parse_and_derive(s)
         assert "Terminal" in result
         assert "visible" in result
-        assert "windows 1" in result
+        assert "window 1" in result  # the element by index, not the plural `windows 1`
         assert "false" in result
 
     def test_core_dosc_terminal_do_script(self):
