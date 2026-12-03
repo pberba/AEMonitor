@@ -59,9 +59,17 @@ If the native stream can't start, `stream` prints a warning and falls back to `/
 
 ### macOS app
 
-A native window (AppKit via PyObjC) with a live event table, request/reply pairing, sidebar filters for indicators, processes, targets and event codes, muting (right-click), a detail pane, and Start/Stop. It can also open a `.logarchive` or `.ndjson` file (⌘O) and export the events shown (⌘S).
+A native window (AppKit via PyObjC) with a live event table, request/reply pairing, sidebar filters for indicators, processes, targets and event codes, muting (right-click), a detail pane, and Start/Stop. It can also open a `.logarchive`, `.ndjson` or `.jsonl` file (⌘O) and export the events shown (⌘S).
 
-Build a self-contained `dist/AEMonitor.app` (Python, the AppleScript decompiler and PyObjC included):
+The search field takes free text or `pid:`, `proc:`, `target:`, `code:` and `flag:` terms. **View → Logging Privacy** shows what a Mac with a given logging setup would have recorded, from a capture taken with private data enabled (see [What a stock Mac records](#what-a-stock-mac-records)):
+
+| Setting | Shows |
+|---|---|
+| Enabled Private Data | everything (the default) |
+| Set Default to Public | events logged as `%{public}` or as an unmarked `%s`; hides `%{private}` (clone sources, bridge calls) |
+| Default macOS Settings | only events logged as `%{public}` |
+
+Build a self-contained `dist/AEMonitor.app` (Python, [applescript-tools](https://github.com/pberba/applescript-tools) and PyObjC included):
 
 ```bash
 uv run --group app pyinstaller --noconfirm aemonitor/app/AEMonitor.spec
@@ -73,8 +81,17 @@ Or run it from source with `uv run --extra native python -m aemonitor.app`. The 
 
 ```bash
 aemonitor parse path/to/file.logarchive
-aemonitor parse path/to/file.ndjson
+aemonitor parse path/to/file.ndjson   # or .jsonl
 ```
+
+### Try it
+
+Two harmless scripts in `example/` exercise most of what AEMonitor shows:
+
+- `example/script_editor_demo.applescript`: classic Apple events from Script Editor (dialogs, shell commands, clipboard, volume, Finder, System Events, `run script`, an error reply). Open it in Script Editor and run it.
+- `example/objc_demo.applescript`: AppleScriptObjC bridge calls and the `objc.*` indicators. Run it with `osascript example/objc_demo.applescript`.
+
+Both log what you type into their dialogs in cleartext, so type a throwaway value.
 
 ### Options
 
@@ -88,6 +105,47 @@ aemonitor parse path/to/file.ndjson
 | `--no-objc` | Don't show AppleScriptObjC bridge calls |
 | `--objc-results` | Show bridge-call return values (`stream` reads many more log lines) |
 | `--indicators` | Print bridge-call indicators as they fire, and a summary at the end |
+
+## Clone sources
+
+The AE framework also logs `cloneForCompatability(src=… dst=…)` when it copies a value. `src` is often the text a script passes around: a shell command, the source given to `run script`, the text a dialog returned. AEMonitor shows them as `clone` rows:
+
+- quoted and `utxt` text as is, and lists of strings joined;
+- records (object specifiers, whole events) decompiled to AppleScript;
+- compiled scripts (`scpt`, `tdta`, or a compiled AppleScript as the direct object) as a placeholder such as `<compiled JavaScript script · scpt · 6864 bytes · source redacted from unified log>`. The log keeps only the first 32 bytes, so the script itself can't be recovered.
+
+Short and repeated clones are dropped, except in `--style ndjson`. `src` is logged as `%{private}s`, so clones need private data enabled.
+
+## What a stock Mac records
+
+Unified logging hides dynamic strings unless the code marks them `%{public}`: an unmarked `%s` is private by default, just like `%{private}`. The AE framework logs Apple events through several code paths, and they differ:
+
+| Log line | Payload logged as | Private data off (stock Mac) |
+|---|---|---|
+| `sendToSelf(), event=…` and its `Reply of SendToSelf` | `%{public}s` | visible |
+| `sendToModernProcess(…) event=…` | unmarked `%s` | `<private>` |
+| `finishAndSendReply: … event=… reply=…` | unmarked `%s` | `<private>` |
+| `cloneForCompatability(src=…)` | `%{private}s` | `<private>` |
+
+In a Script Editor test, 6 of 47 events were still visible with private data off: `do shell script`, `run script`, `set volume` and a file `write`, which Script Editor sends to itself. Its dialogs, its clipboard read and every event to Finder, System Events and Terminal went through `sendToModernProcess` and were redacted, along with every clone source.
+
+To see everything, install a `com.apple.system.logging` configuration profile that enables private data. Scoped to the `main` category, where AEMonitor's events are logged:
+
+```xml
+<key>Subsystems</key>
+<dict>
+    <key>com.apple.appleevents</key>
+    <dict>
+        <key>main</key>
+        <dict>
+            <key>Enable-Private-Data</key>
+            <true/>
+        </dict>
+    </dict>
+</dict>
+```
+
+`Enable-Private-Data` reveals unmarked and `%{private}` strings alike; there is no setting for one but not the other. Apple's [SystemLogging](https://developer.apple.com/documentation/devicemanagement/systemlogging) payload documents it only for the whole system (the `System` dictionary), but the category-scoped form above worked in our tests. The same payload also documents `Default-Privacy-Setting: Public`, which should make unmarked strings public while `%{private}` stays hidden: events to other apps visible, clone sources and bridge calls not. That setting hasn't been tested with AEMonitor yet.
 
 ## AppleScriptObjC bridge calls
 
@@ -180,4 +238,4 @@ enrich_unified_log({
 
 - macOS (uses `/usr/bin/log` for streaming and parsing `logarchive` file)
 - Python 3.10+
-- To fully observe all events, you must [enable private data in Unified Logs](https://www.jamf.com/blog/unified-logs-how-to-enable-private-data/)
+- To fully observe all events, you must [enable private data in Unified Logs](https://www.jamf.com/blog/unified-logs-how-to-enable-private-data/); see [What a stock Mac records](#what-a-stock-mac-records)
