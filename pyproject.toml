@@ -11,7 +11,7 @@ readme = "README.md"
 license = {text = "GPL-3.0-only"}
 requires-python = ">=3.10"
 dependencies = [
-    "applescript-decompiler @ git+https://github.com/pberba/applescript-decompiler.git@v1.0.2",
+    "applescript-tools>=3.0.0,<4",
 ]
 
 [project.scripts]
@@ -20,6 +20,10 @@ aemonitor = "aemonitor.cli:main"
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 native = ["pyobjc-core>=10", "pyobjc-framework-Cocoa>=10"]
+
+[dependency-groups]
+# Build AEMonitor.app: uv run --group app pyinstaller --noconfirm aemonitor/app/AEMonitor.spec
+app = ["aemonitor[native]", "pyinstaller>=6.10"]
 
 [tool.uv]
 # uv uses standard pyproject.toml; uv sync / uv run work with the git dependency above
